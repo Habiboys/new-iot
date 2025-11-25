@@ -28,6 +28,8 @@ tags:
     description: Endpoint untuk manajemen member
   - name: Member Transaction
     description: Endpoint untuk transaksi member dengan validasi PIN
+  - name: Product
+    description: Endpoint untuk manajemen produk (CRUD)
   - name: Connection
     description: Endpoint untuk status koneksi WebSocket dan notifikasi
   - name: Dashboard
@@ -151,7 +153,18 @@ components:
           description: Durasi dalam detik (seconds)
         cost:
           type: integer
-          description: Biaya transaksi
+          description: Biaya sewa PS
+        productsTotal:
+          type: integer
+          description: Total biaya produk dalam transaksi
+        grandTotal:
+          type: integer
+          description: Total keseluruhan (biaya sewa + produk)
+        transactionProducts:
+          type: array
+          items:
+            $ref: "#/components/schemas/TransactionProduct"
+          description: Daftar produk dalam transaksi
         createdAt:
           type: string
           format: date-time
@@ -190,6 +203,71 @@ components:
         - email
         - username
         - pin
+    
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Nama produk
+        description:
+          type: string
+          description: Deskripsi produk
+          nullable: true
+        price:
+          type: integer
+          description: Harga produk dalam rupiah
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - name
+        - price
+    
+    TransactionProduct:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        transactionId:
+          type: string
+          format: uuid
+          description: ID transaksi
+        productId:
+          type: string
+          format: uuid
+          description: ID produk
+        quantity:
+          type: integer
+          description: Jumlah produk yang dipesan
+          default: 1
+        price:
+          type: integer
+          description: Harga produk saat transaksi (untuk riwayat)
+        subtotal:
+          type: integer
+          description: Total harga (quantity * price)
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        product:
+          $ref: "#/components/schemas/Product"
+      required:
+        - transactionId
+        - productId
+        - quantity
+        - price
+        - subtotal
     
     WebSocketNotification:
       type: object
@@ -1018,18 +1096,36 @@ paths:
                   message:
                     type: string
                   data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Transaction"
-                  pagination:
                     type: object
                     properties:
-                      currentPage:
-                        type: integer
-                      totalPages:
-                        type: integer
-                      totalItems:
-                        type: integer
+                      transactions:
+                        type: array
+                        items:
+                          allOf:
+                            - $ref: "#/components/schemas/Transaction"
+                            - type: object
+                              properties:
+                                productsTotal:
+                                  type: integer
+                                  description: Total biaya produk
+                                grandTotal:
+                                  type: integer
+                                  description: Total keseluruhan (biaya sewa + produk)
+                      pagination:
+                        type: object
+                        properties:
+                          currentPage:
+                            type: integer
+                          totalPages:
+                            type: integer
+                          totalItems:
+                            type: integer
+                          itemsPerPage:
+                            type: integer
+                          hasNextPage:
+                            type: boolean
+                          hasPrevPage:
+                            type: boolean
 
   /transaction/user/{userId}:
     get:
@@ -1066,7 +1162,46 @@ paths:
             default: 10
       responses:
         "200":
-          description: List of user transactions
+          description: List of user transactions dengan produk dan total
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Success"
+                  data:
+                    type: object
+                    properties:
+                      transactions:
+                        type: array
+                        items:
+                          allOf:
+                            - $ref: "#/components/schemas/Transaction"
+                            - type: object
+                              properties:
+                                productsTotal:
+                                  type: integer
+                                  description: Total biaya produk
+                                grandTotal:
+                                  type: integer
+                                  description: Total keseluruhan (biaya sewa + produk)
+                      pagination:
+                        type: object
+                        properties:
+                          currentPage:
+                            type: integer
+                          totalPages:
+                            type: integer
+                          totalItems:
+                            type: integer
+                          itemsPerPage:
+                            type: integer
+                          hasNextPage:
+                            type: boolean
+                          hasPrevPage:
+                            type: boolean
 
   /transaction/{id}:
     get:
@@ -1083,7 +1218,40 @@ paths:
           description: Transaction ID
       responses:
         "200":
-          description: Transaction data
+          description: Transaction data dengan produk dan total
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Success"
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/Transaction"
+                      - type: object
+                        properties:
+                          products:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/TransactionProduct"
+                            description: Daftar produk dalam transaksi
+                          productsTotal:
+                            type: integer
+                            description: Total biaya produk
+                          grandTotal:
+                            type: integer
+                            description: Total keseluruhan (biaya sewa + produk)
+                          receipt:
+                            type: object
+                            description: Informasi receipt transaksi
+                          activities:
+                            type: array
+                            description: Aktivitas transaksi
+                          activitySummary:
+                            type: object
+                            description: Ringkasan aktivitas transaksi
         "404":
           description: Transaction not found
 
